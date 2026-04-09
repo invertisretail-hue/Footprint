@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Footprint Chart - Real Market Data</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-tertiary: #1a2332;
+            --accent-buy: #00ff88;
+            --accent-sell: #ff3366;
+            --text-primary: #e5e7eb;
+            --text-secondary: #9ca3af;
+            --border: #1f2937;
+            --imbalance-buy: rgba(0, 255, 136, 0.15);
+            --imbalance-sell: rgba(255, 51, 102, 0.15);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            overflow-y: auto;
+            height: 100%;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            padding: 20px;
+            gap: 20px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--bg-secondary);
+            padding: 20px 30px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .title {
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            background: linear-gradient(135deg, var(--accent-buy), var(--accent-sell));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .reconnect-btn {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .reconnect-btn:hover {
+            background: var(--accent-buy);
+            border-color: var(--accent-buy);
+            color: var(--bg-primary);
+        }
+
+        .reconnect-btn:active {
+            transform: scale(0.95);
+        }
+
+        .symbol-selector {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .symbol-selector:hover {
+            border-color: var(--accent-buy);
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            font-size: 12px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-sell);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .status.connected .status-dot {
+            background: var(--accent-buy);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            padding: 0 30px;
+        }
+
+        .stat-card {
+            background: var(--bg-secondary);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 18px;
+            font-weight: 700;
+            font-family: 'Rajdhani', sans-serif;
+        }
+
+        .stat-value.positive {
+            color: var(--accent-buy);
+        }
+
+        .stat-value.negative {
+            color: var(--accent-sell);
+        }
+
+        .main-content {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            gap: 20px;
+            height: 60vh;
+        }
+
+        .chart-container {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            padding: 20px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .current-price {
+            font-size: 32px;
+            font-weight: 700;
+            font-family: 'Rajdhani', sans-serif;
+        }
+
+        .price-change {
+            font-size: 14px;
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+
+        .price-change.positive {
+            background: rgba(0, 255, 136, 0.2);
+            color: var(--accent-buy);
+        }
+
+        .price-change.negative {
+            background: rgba(255, 51, 102, 0.2);
+            color: var(--accent-sell);
+        }
+
+        .footprint-grid {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .footprint-grid::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .footprint-grid::-webkit-scrollbar-track {
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+        }
+
+        .footprint-grid::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 4px;
+        }
+
+        .price-level {
+            display: grid;
+            grid-template-columns: 80px 1fr 1fr 80px;
+            gap: 10px;
+            padding: 8px 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            align-items: center;
+            transition: background 0.2s ease;
+        }
+
+        .price-level:hover {
+            background: var(--bg-tertiary);
+        }
+
+        .price-level.imbalance-buy {
+            background: var(--imbalance-buy);
+            border-left: 3px solid var(--accent-buy);
+        }
+
+        .price-level.imbalance-sell {
+            background: var(--imbalance-sell);
+            border-left: 3px solid var(--accent-sell);
+        }
+
+        .price-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .volume-bar {
+            height: 6px;
+            background: var(--bg-tertiary);
+            border-radius: 3px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .volume-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.3s ease;
+        }
+
+        .volume-fill.buy {
+            background: linear-gradient(90deg, transparent, var(--accent-buy));
+        }
+
+        .volume-fill.sell {
+            background: linear-gradient(90deg, var(--accent-sell), transparent);
+        }
+
+        .volume-value {
+            font-size: 12px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .volume-value.buy {
+            color: var(--accent-buy);
+        }
+
+        .volume-value.sell {
+            color: var(--accent-sell);
+        }
+
+        .delta-value {
+            font-size: 13px;
+            font-weight: 700;
+            text-align: right;
+            font-family: 'Rajdhani', sans-serif;
+        }
+
+        .delta-value.positive {
+            color: var(--accent-buy);
+        }
+
+        .delta-value.negative {
+            color: var(--accent-sell);
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .info-panel {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            padding: 20px;
+        }
+
+        .panel-title {
+            font-size: 14px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 15px;
+            color: var(--text-secondary);
+        }
+
+        .trade-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .trade-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px;
+            background: var(--bg-tertiary);
+            border-radius: 6px;
+            font-size: 11px;
+            border-left: 3px solid transparent;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .trade-item.buy {
+            border-left-color: var(--accent-buy);
+        }
+
+        .trade-item.sell {
+            border-left-color: var(--accent-sell);
+        }
+
+        .legend {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 8px;
+            border-radius: 2px;
+        }
+
+        .legend-color.buy {
+            background: var(--accent-buy);
+        }
+
+        .legend-color.sell {
+            background: var(--accent-sell);
+        }
+
+        /* PAPER TRADING ESTILOS */
+        .paper-trading-container {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            padding: 20px;
+            margin-top: 10px;
+        }
+        .paper-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .paper-table th {
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            padding: 10px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+        }
+        .paper-table td {
+            padding: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .paper-badge {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 11px;
+        }
+        .badge-buy { background: rgba(0, 255, 136, 0.2); color: var(--accent-buy); }
+        .badge-sell { background: rgba(255, 51, 102, 0.2); color: var(--accent-sell); }
+        .badge-profit { color: var(--accent-buy); font-weight: bold; }
+        .badge-loss { color: var(--accent-sell); font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="title">⚡ FOOTPRINT CHART</div>
+            <div class="controls">
+                <select class="symbol-selector" id="symbolSelect">
+                    <option value="btcusdt">BTC/USDT</option>
+                    <option value="ethusdt">ETH/USDT</option>
+                    <option value="bnbusdt">BNB/USDT</option>
+                    <option value="solusdt">SOL/USDT</option>
+                    <option value="adausdt">ADA/USDT</option>
+                </select>
+                <button class="reconnect-btn" id="reconnectBtn">↻ Reconectar</button>
+                <div class="status" id="status">
+                    <div class="status-dot"></div>
+                    <span>DESCONECTADO</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-label">Delta Total</div>
+                <div class="stat-value" id="totalDelta">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Vol. Compra</div>
+                <div class="stat-value positive" id="buyVolume">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Vol. Venta</div>
+                <div class="stat-value negative" id="sellVolume">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Trades Total</div>
+                <div class="stat-value" id="totalTrades">0</div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="chart-container">
+                <div class="chart-header">
+                    <div class="current-price" id="currentPrice">---</div>
+                    <div class="price-change positive" id="priceChange">+0.00%</div>
+                </div>
+                <div class="footprint-grid" id="footprintGrid">
+                    <!-- Footprint levels will be generated here -->
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="info-panel">
+                    <div class="panel-title">Últimos Trades</div>
+                    <div class="trade-list" id="tradeList"></div>
+                </div>
+
+                <div class="info-panel">
+                    <div class="panel-title">Leyenda</div>
+                    <div class="legend">
+                        <div class="legend-item">
+                            <div class="legend-color buy"></div>
+                            <span>Compra agresiva</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color sell"></div>
+                            <span>Venta agresiva</span>
+                        </div>
+                    </div>
+                    <div style="margin-top: 15px; font-size: 11px; color: var(--text-secondary); line-height: 1.5;">
+                        <strong>Imbalance:</strong> Cuando el ratio compra/venta > 2:1, se marca con color de fondo.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SIMULADOR BOTS -->
+        <div class="paper-trading-container">
+            <div class="chart-header">
+                <div class="title" style="font-size: 20px;">🤖 REGISTRO SIMULADO (PAPER TRADING DEL BOT)</div>
+                <div class="price-change positive" id="totalBotProfit">Beneficio Total: $0.00</div>
+            </div>
+            <table class="paper-table" id="paperTradingTable">
+                <thead>
+                    <tr>
+                        <th>Hora</th>
+                        <th>Tipo</th>
+                        <th>Precio Entrada</th>
+                        <th>Precio Salida</th>
+                        <th>Take Profit</th>
+                        <th>Stop Loss</th>
+                        <th>Estado</th>
+                        <th>Pérdida/Ganancia (USD)</th>
+                    </tr>
+                </thead>
+                <tbody id="paperTradingBody">
+                    <!-- Logs here -->
+                    <tr><td colspan="8" style="text-align:center; color:gray;">Analizando mercado esperando primer señal...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        class FootprintChart {
+            constructor() {
+                this.ws = null;
+                this.pollingInterval = null;
+                this.symbol = 'btcusdt';
+                this.priceLevels = new Map();
+                this.tickSize = 0.01;
+                this.maxLevels = 50;
+                this.recentTrades = [];
+                this.maxTrades = 20;
+                this.currentPrice = 0;
+                this.startPrice = 0;
+                this.processedTradeIds = new Set(); // Evitar duplicados en REST API
+                
+                // Componentes de Paper Trading
+                this.paperTrades = [];
+                this.activePaperTrades = [];
+                this.totalPaperProfit = 0;
+
+                this.init();
+            }
+
+            init() {
+                document.getElementById('symbolSelect').addEventListener('change', (e) => {
+                    this.symbol = e.target.value;
+                    this.reconnect();
+                });
+
+                document.getElementById('reconnectBtn').addEventListener('click', () => {
+                    console.log('🔄 Reconexión manual...');
+                    this.reconnect();
+                });
+
+                this.connect();
+            }
+
+            connect() {
+                if (this.ws) {
+                    this.ws.close();
+                }
+
+                const wsUrl = `wss://stream.binance.com:443/ws/${this.symbol}@aggTrade`;
+                console.log('🔄 Conectando a:', wsUrl);
+                
+                try {
+                    this.ws = new WebSocket(wsUrl);
+                    
+                    // Timeout para detectar si WebSocket no conecta
+                    const timeout = setTimeout(() => {
+                        if (this.ws.readyState !== WebSocket.OPEN) {
+                            console.log('⏱️ WebSocket timeout, usando API REST...');
+                            this.ws.close();
+                            this.useRestAPI();
+                        }
+                    }, 5000);
+
+                    this.ws.onopen = () => {
+                        clearTimeout(timeout);
+                        this.updateStatus(true);
+                        console.log('✅ Conectado a Binance WebSocket');
+                    };
+
+                    this.ws.onmessage = (event) => {
+                        try {
+                            const data = JSON.parse(event.data);
+                            this.processTrade(data);
+                        } catch (e) {
+                            console.error('Error procesando trade:', e);
+                        }
+                    };
+
+                    this.ws.onerror = (error) => {
+                        clearTimeout(timeout);
+                        console.error('❌ WebSocket bloqueado o no disponible');
+                        console.log('📡 Cambiando a API REST (polling)...');
+                        this.updateStatus(false);
+                        this.useRestAPI();
+                    };
+
+                    this.ws.onclose = (event) => {
+                        clearTimeout(timeout);
+                        this.updateStatus(false);
+                        console.log('🔌 Desconectado. Código:', event.code);
+                    };
+                } catch (e) {
+                    console.error('Error creando WebSocket:', e);
+                    this.updateStatus(false);
+                    this.useRestAPI();
+                }
+            }
+
+            connectAlternative() {
+                // Removido - usar directamente REST API como fallback
+                this.useRestAPI();
+            }
+
+            useRestAPI() {
+                console.log('📊 Usando API REST de Binance (actualización cada 2s)');
+                this.updateStatus(true, 'API REST');
+                
+                // Limpiar cualquier polling previo
+                if (this.pollingInterval) {
+                    clearInterval(this.pollingInterval);
+                }
+
+                // Función para obtener trades recientes
+                const fetchTrades = async () => {
+                    try {
+                        const response = await fetch(
+                            `https://api.binance.com/api/v3/trades?symbol=${this.symbol.toUpperCase()}&limit=100`
+                        );
+                        
+                        if (!response.ok) {
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        }
+                        
+                        const trades = await response.json();
+                        
+                        // Procesar trades (simulando WebSocket)
+                        trades.forEach(trade => {
+                            const formattedTrade = {
+                                p: trade.price,
+                                q: trade.qty,
+                                m: trade.isBuyerMaker,
+                                T: trade.time
+                            };
+                            this.processTrade(formattedTrade);
+                        });
+                        
+                        console.log(`✅ ${trades.length} trades procesados`);
+                        
+                    } catch (error) {
+                        console.error('Error fetching trades:', error);
+                        this.updateStatus(false);
+                    }
+                };
+
+                // Primera llamada inmediata
+                fetchTrades();
+
+                // Polling cada 2 segundos
+                this.pollingInterval = setInterval(fetchTrades, 2000);
+            }
+
+            reconnect() {
+                // Limpiar conexiones previas
+                if (this.ws) {
+                    this.ws.close();
+                }
+                if (this.pollingInterval) {
+                    clearInterval(this.pollingInterval);
+                }
+                
+                this.priceLevels.clear();
+                this.recentTrades = [];
+                this.processedTradeIds.clear();
+                this.currentPrice = 0;
+                this.startPrice = 0;
+                this.paperTrades = [];
+                this.activePaperTrades = [];
+                this.totalPaperProfit = 0;
+                document.getElementById('footprintGrid').innerHTML = '';
+                if(document.getElementById('paperTradingBody')) {
+                    document.getElementById('paperTradingBody').innerHTML = '<tr><td colspan="8" style="text-align:center; color:gray;">Analizando mercado esperando primer señal...</td></tr>';
+                }
+                this.connect();
+            }
+
+            processTrade(trade) {
+                const price = parseFloat(trade.p);
+                const quantity = parseFloat(trade.q);
+                const isBuyerMaker = trade.m; // true = sell, false = buy
+                const isBuy = !isBuyerMaker;
+
+                if (this.startPrice === 0) {
+                    this.startPrice = price;
+                }
+                this.currentPrice = price;
+
+                // Determinar el nivel de precio
+                const priceLevel = this.getPriceLevel(price);
+
+                if (!this.priceLevels.has(priceLevel)) {
+                    this.priceLevels.set(priceLevel, {
+                        price: priceLevel,
+                        buyVolume: 0,
+                        sellVolume: 0,
+                        delta: 0
+                    });
+                }
+
+                const level = this.priceLevels.get(priceLevel);
+                
+                if (isBuy) {
+                    level.buyVolume += quantity;
+                } else {
+                    level.sellVolume += quantity;
+                }
+                
+                level.delta = level.buyVolume - level.sellVolume;
+
+                // Agregar a trades recientes
+                this.recentTrades.unshift({
+                    price: price,
+                    quantity: quantity,
+                    isBuy: isBuy,
+                    time: new Date().toLocaleTimeString()
+                });
+
+                if (this.recentTrades.length > this.maxTrades) {
+                    this.recentTrades.pop();
+                }
+
+                this.evaluateBotStrategy(priceLevel, level);
+                this.managePaperPositions();
+
+                this.render();
+            }
+
+            evaluateBotStrategy(priceLevel, level) {
+                // Estrategia del Python bot exportada a Javascript
+                const MIN_VOLUME = 15.0;
+                const MIN_DELTA = 10.0;
+                const IMBALANCE_RATIO = 3.0;
+
+                const buyVol = level.buyVolume;
+                const sellVol = level.sellVolume;
+                
+                const ratioBuySell = (sellVol > 0) ? (buyVol / sellVol) : (buyVol * 999);
+                const ratioSellBuy = (buyVol > 0) ? (sellVol / buyVol) : (sellVol * 999);
+
+                const deltaBuy = buyVol - sellVol;
+                const deltaSell = sellVol - buyVol;
+
+                if (level.signal_fired) return; // evadir spam en el mismo nivel
+
+                let signal = null;
+
+                if (ratioBuySell >= IMBALANCE_RATIO && buyVol >= MIN_VOLUME && deltaBuy >= MIN_DELTA) {
+                    signal = 'BUY';
+                } else if (ratioSellBuy >= IMBALANCE_RATIO && sellVol >= MIN_VOLUME && deltaSell >= MIN_DELTA) {
+                    signal = 'SELL';
+                }
+
+                if (signal) {
+                    level.signal_fired = true;
+                    // Limitar a máximo 3 posiciones simultáneas
+                    if (this.activePaperTrades.length >= 3) return;
+
+                    const SL_DISTANCE = 150.0;
+                    const TP_DISTANCE = 300.0;
+
+                    const slPrice = signal === 'BUY' ? this.currentPrice - SL_DISTANCE : this.currentPrice + SL_DISTANCE;
+                    const tpPrice = signal === 'BUY' ? this.currentPrice + TP_DISTANCE : this.currentPrice - TP_DISTANCE;
+
+                    const newTrade = {
+                        id: Date.now(),
+                        time: new Date().toLocaleTimeString(),
+                        type: signal,
+                        entryPrice: this.currentPrice,
+                        exitPrice: null,
+                        tp: tpPrice,
+                        sl: slPrice,
+                        status: 'OPEN',
+                        profit: 0
+                    };
+                    
+                    this.activePaperTrades.push(newTrade);
+                    this.paperTrades.unshift(newTrade);
+                    this.renderPaperTrading();
+                }
+            }
+
+            managePaperPositions() {
+                const BREAK_EVEN_PROFIT = 1.0; 
+                const TRAILING_DIST = 50.0;
+                const LOT_SIZE = 0.10; // Si Bitcoin mueve $1, de ganancia es $0.1 en MT5
+
+                for (let i = this.activePaperTrades.length - 1; i >= 0; i--) {
+                    let trade = this.activePaperTrades[i];
+                    let closed = false;
+
+                    let diffPrice = trade.type === 'BUY' ? (this.currentPrice - trade.entryPrice) : (trade.entryPrice - this.currentPrice);
+                    let profitUSD = diffPrice * LOT_SIZE;
+                    trade.profit = profitUSD;
+
+                    // Dinámica de Trailing Stop
+                    if (profitUSD >= BREAK_EVEN_PROFIT) {
+                        if (trade.type === 'BUY') {
+                            let newSl = this.currentPrice - TRAILING_DIST;
+                            let minSl = trade.entryPrice + 0.5;
+                            newSl = Math.max(newSl, minSl);
+                            if (newSl > trade.sl) trade.sl = newSl;
+                        } else {
+                            let newSl = this.currentPrice + TRAILING_DIST;
+                            let maxSl = trade.entryPrice - 0.5;
+                            newSl = Math.min(newSl, maxSl);
+                            if (newSl < trade.sl) trade.sl = newSl;
+                        }
+                    }
+
+                    // Dinámica de Cierre
+                    if (trade.type === 'BUY') {
+                        if (this.currentPrice >= trade.tp || this.currentPrice <= trade.sl) closed = true;
+                    } else {
+                        if (this.currentPrice <= trade.tp || this.currentPrice >= trade.sl) closed = true;
+                    }
+
+                    if (closed) {
+                        trade.exitPrice = this.currentPrice;
+                        trade.status = 'CLOSED';
+                        // Recalcular el final al precio exacto
+                        diffPrice = trade.type === 'BUY' ? (trade.exitPrice - trade.entryPrice) : (trade.entryPrice - trade.exitPrice);
+                        trade.profit = diffPrice * LOT_SIZE;
+                        
+                        this.totalPaperProfit += trade.profit;
+                        this.activePaperTrades.splice(i, 1);
+                        this.renderPaperTrading();
+                    }
+                }
+                
+                if (this.activePaperTrades.length > 0) {
+                    this.renderPaperTrading();
+                }
+            }
+
+            renderPaperTrading() {
+                const tbody = document.getElementById('paperTradingBody');
+                if (!tbody) return;
+
+                const tpEl = document.getElementById('totalBotProfit');
+                if(tpEl) {
+                    tpEl.textContent = `Beneficio Total Simulado: $${this.totalPaperProfit.toFixed(2)}`;
+                    tpEl.className = 'price-change ' + (this.totalPaperProfit >= 0 ? 'positive' : 'negative');
+                }
+
+                tbody.innerHTML = this.paperTrades.map(trade => {
+                    const badgeClass = trade.type === 'BUY' ? 'badge-buy' : 'badge-sell';
+                    let profitClass = '';
+                    let profitText = trade.profit.toFixed(2);
+                    if (trade.profit > 0) profitClass = 'badge-profit';
+                    else if (trade.profit < 0) profitClass = 'badge-loss';
+
+                    return `
+                        <tr>
+                            <td>${trade.time}</td>
+                            <td><span class="paper-badge ${badgeClass}">${trade.type}</span></td>
+                            <td>${trade.entryPrice.toFixed(2)}</td>
+                            <td>${trade.status === 'CLOSED' ? trade.exitPrice.toFixed(2) : '---'}</td>
+                            <td>${trade.tp.toFixed(2)}</td>
+                            <td>${trade.sl.toFixed(2)}</td>
+                            <td>${trade.status}</td>
+                            <td class="${profitClass}">$ ${profitText}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            getPriceLevel(price) {
+                // Redondear al tickSize más cercano
+                return Math.round(price / this.tickSize) * this.tickSize;
+            }
+
+            updateStatus(connected, type = 'WebSocket') {
+                const statusEl = document.getElementById('status');
+                if (connected) {
+                    statusEl.classList.add('connected');
+                    statusEl.querySelector('span').textContent = `CONECTADO (${type})`;
+                } else {
+                    statusEl.classList.remove('connected');
+                    statusEl.querySelector('span').textContent = 'DESCONECTADO';
+                }
+            }
+
+            render() {
+                this.renderFootprint();
+                this.renderStats();
+                this.renderTrades();
+                this.renderPrice();
+            }
+
+            renderFootprint() {
+                const grid = document.getElementById('footprintGrid');
+                
+                // Obtener niveles ordenados por precio descendente
+                const levels = Array.from(this.priceLevels.values())
+                    .sort((a, b) => b.price - a.price)
+                    .slice(0, this.maxLevels);
+
+                if (levels.length === 0) return;
+
+                // Calcular volumen máximo para normalización
+                const maxVolume = Math.max(
+                    ...levels.map(l => Math.max(l.buyVolume, l.sellVolume))
+                );
+
+                grid.innerHTML = levels.map(level => {
+                    const buyWidth = (level.buyVolume / maxVolume) * 100;
+                    const sellWidth = (level.sellVolume / maxVolume) * 100;
+                    const delta = level.delta;
+                    const deltaClass = delta >= 0 ? 'positive' : 'negative';
+                    
+                    // Detectar imbalances
+                    const ratio = level.buyVolume / level.sellVolume;
+                    let imbalanceClass = '';
+                    if (ratio > 2) imbalanceClass = 'imbalance-buy';
+                    else if (ratio < 0.5) imbalanceClass = 'imbalance-sell';
+
+                    return `
+                        <div class="price-level ${imbalanceClass}">
+                            <div class="price-label">${level.price.toFixed(2)}</div>
+                            <div class="volume-bar">
+                                <div class="volume-fill buy" style="width: ${buyWidth}%"></div>
+                            </div>
+                            <div class="volume-bar">
+                                <div class="volume-fill sell" style="width: ${sellWidth}%"></div>
+                            </div>
+                            <div class="delta-value ${deltaClass}">
+                                ${delta >= 0 ? '+' : ''}${delta.toFixed(4)}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            renderStats() {
+                const levels = Array.from(this.priceLevels.values());
+                const totalBuyVol = levels.reduce((sum, l) => sum + l.buyVolume, 0);
+                const totalSellVol = levels.reduce((sum, l) => sum + l.sellVolume, 0);
+                const totalDelta = totalBuyVol - totalSellVol;
+
+                document.getElementById('totalDelta').textContent = totalDelta.toFixed(4);
+                document.getElementById('totalDelta').className = 'stat-value ' + (totalDelta >= 0 ? 'positive' : 'negative');
+                document.getElementById('buyVolume').textContent = totalBuyVol.toFixed(4);
+                document.getElementById('sellVolume').textContent = totalSellVol.toFixed(4);
+                document.getElementById('totalTrades').textContent = this.recentTrades.length;
+            }
+
+            renderTrades() {
+                const list = document.getElementById('tradeList');
+                list.innerHTML = this.recentTrades.map(trade => `
+                    <div class="trade-item ${trade.isBuy ? 'buy' : 'sell'}">
+                        <span>${trade.price.toFixed(2)}</span>
+                        <span>${trade.quantity.toFixed(4)}</span>
+                        <span>${trade.time}</span>
+                    </div>
+                `).join('');
+            }
+
+            renderPrice() {
+                if (this.currentPrice === 0) return;
+
+                document.getElementById('currentPrice').textContent = this.currentPrice.toFixed(2);
+                
+                const change = ((this.currentPrice - this.startPrice) / this.startPrice) * 100;
+                const changeEl = document.getElementById('priceChange');
+                changeEl.textContent = `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
+                changeEl.className = 'price-change ' + (change >= 0 ? 'positive' : 'negative');
+            }
+        }
+
+        // Iniciar la aplicación
+        const chart = new FootprintChart();
+    </script>
+</body>
+</html>
